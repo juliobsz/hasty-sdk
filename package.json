@@ -1,9 +1,13 @@
 {
   "name": "@hasty/storefront-sdk",
   "version": "0.1.0",
-  "description": "TypeScript client for the Hasty public storefront API",
+  "description": "Server-side TypeScript SDK for Hasty storefront integrations",
   "type": "module",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "docs",
+    "examples"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,9 +17,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "example": "npm run build && node examples/storefront.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
