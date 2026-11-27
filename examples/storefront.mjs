@@ -1,4 +1,4 @@
-﻿import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createStorefrontClient, StorefrontApiError } from 'hasty-sdk';
 
@@ -126,7 +126,7 @@ async function serve(req, res) {
 
 createServer(async (req, res) => {
   res.setHeader('cache-control', 'no-store');
-  res.setHeader('referrer-policy', 'no-referrer');
+  res.setHeader('referrer-policy', 'same-origin');
   try { await serve(req, res); }
   catch (error) {
     res.statusCode = error.status || 502;

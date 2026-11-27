@@ -103,6 +103,12 @@ export function createStorefrontClient({
       return request<StorefrontPaymentPage>(paymentPath(token), { signal });
     },
 
+    /** Eligible providers for this order, including its amount and current payment state. */
+    async getAvailableGateways(token: string, signal?: AbortSignal) {
+      const page = await request<StorefrontPaymentPage>(paymentPath(token), { signal });
+      return page.payable && !page.inReview ? page.gateways : [];
+    },
+
     chooseGateway(token: string, gateway: string, options: { returnPath?: string } = {}, signal?: AbortSignal) {
       if (!/^[a-z][a-z0-9_]{1,63}$/.test(gateway)) throw new TypeError('Expected a payment gateway ID');
       return request<{ redirectUrl: string }>(paymentPath(token) + '/' + gateway, {

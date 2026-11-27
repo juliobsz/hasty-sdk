@@ -77,3 +77,18 @@ test('rejects remote cleartext transport and surfaces authentication failures', 
   });
   await assert.rejects(client.getCatalog(), { name: 'StorefrontApiError', status: 401, code: 'invalid_storefront_key' });
 });
+
+test('the chooser exposes only gateways for an order that can accept payment', async () => {
+  const token = 'a'.repeat(43);
+  for (const [payable, inReview] of [[true, false], [true, true], [false, false]]) {
+    const gateways = [{ id: 'paypal', name: 'PayPal' }];
+    const client = createStorefrontClient({
+      apiKey: 'test-key',
+      fetch: async (url) => {
+        assert.equal(url.pathname, '/v1/sdk/storefront/pagar/' + token);
+        return Response.json({ payable, inReview, gateways });
+      },
+    });
+    assert.deepEqual(await client.getAvailableGateways(token), payable && !inReview ? gateways : []);
+  }
+});
