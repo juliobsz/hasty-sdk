@@ -17,10 +17,10 @@ curl --fail-with-body https://api.hasty.com.br/v1/sdk/storefront/catalog \
 The key identifies one store. Each product has an ID and an integer BRL price in cents. Group products by category, use their gallery images and display the Hasty credit when the catalog sets `showHastyAttribution`.
 
 ## First checkout
-During private access install the distribution archive supplied by Hasty with `npm install ./hasty-storefront-sdk-0.1.0.tgz`. Developers with SDK repository access can build the archive by running `npm ci` and `npm pack` from its root. The client uses ES modules.
+During private access install the distribution archive supplied by Hasty with `npm install ./hasty-sdk-0.1.0.tgz`. Developers with SDK repository access can build the archive by running `npm ci` and `npm pack` from its root. The client uses ES modules.
 
 ```js
-import { createStorefrontClient } from '@hasty/storefront-sdk';
+import { createStorefrontClient } from 'hasty-sdk';
 
 const shop = createStorefrontClient({
   apiKey: process.env.HASTY_STOREFRONT_API_KEY,

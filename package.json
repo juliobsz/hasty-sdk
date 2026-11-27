@@ -1,5 +1,5 @@
 {
-  "name": "@hasty/storefront-sdk",
+  "name": "hasty-sdk",
   "version": "0.1.0",
   "description": "Server-side TypeScript SDK for Hasty storefront integrations",
   "type": "module",

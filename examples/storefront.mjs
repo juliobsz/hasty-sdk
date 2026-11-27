@@ -1,6 +1,6 @@
 ﻿import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createStorefrontClient, StorefrontApiError } from '@hasty/storefront-sdk';
+import { createStorefrontClient, StorefrontApiError } from 'hasty-sdk';
 
 // Small single-process reference shop. Use durable, expiring buyer sessions for a deployment.
 const port = Number(process.env.PORT || 8080);

@@ -15,10 +15,10 @@ Visit `http://localhost:8080`. Select items, enter the player's name, preview a 
 
 ## Use it in another project
 
-Run `npm pack` in this repository. Install the generated tarball from your storefront project with `npm install /path/to/hasty-storefront-sdk-0.1.0.tgz`. The archive contains the client, TypeScript declarations, integration guide and sample server. The npm registry release is pending.
+Run `npm pack` in this repository. Install the generated tarball from your storefront project with `npm install /path/to/hasty-sdk-0.1.0.tgz`. The archive contains the client, TypeScript declarations, integration guide and sample server. The npm registry release is pending.
 
 ```ts
-import { createStorefrontClient } from '@hasty/storefront-sdk';
+import { createStorefrontClient } from 'hasty-sdk';
 
 const shop = createStorefrontClient({ apiKey: process.env.HASTY_STOREFRONT_API_KEY! });
 const catalog = await shop.getCatalog();

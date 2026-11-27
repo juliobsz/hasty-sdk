@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createStorefrontClient, StorefrontApiError } from '@hasty/storefront-sdk';
+import { createStorefrontClient, StorefrontApiError } from 'hasty-sdk';
 
 test('catalog, checkout replay and status use the public contract', async () => {
   const calls = [];
