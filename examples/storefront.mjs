@@ -5,6 +5,8 @@ import { createStorefrontClient, StorefrontApiError } from 'hasty-sdk';
 // Small single-process reference shop. Use durable, expiring buyer sessions for a deployment.
 const port = Number(process.env.PORT || 8080);
 const origin = new URL(process.env.SHOP_ORIGIN || 'http://localhost:' + port).origin;
+const merchantPayments = process.env.HASTY_PAYMENT_MODE === 'merchant';
+const merchantReturns = origin.startsWith('https:') || process.env.HASTY_RETURN_ORIGIN === origin;
 const shop = createStorefrontClient({
   apiKey: process.env.HASTY_STOREFRONT_API_KEY,
   apiBase: process.env.HASTY_API_BASE,
@@ -19,17 +21,19 @@ function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
 
-function buyer(req, res) {
+function buyer(req) {
   const id = /(?:^|; )shop_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   const current = sessions.get(id);
   if (current && current.expires > Date.now()) return current;
+}
+
+function startCart(res) {
   if (sessions.size >= 10000) fail(503, 'Shop is busy');
   const nextId = randomBytes(32).toString('hex');
   const session = { id: nextId, orders: new Map(), expires: Date.now() + ttl };
   sessions.set(nextId, session);
   const secure = origin.startsWith('https:') ? '; Secure' : '';
   res.setHeader('set-cookie', 'shop_session=' + nextId + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400' + secure);
-  return session;
 }
 
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -43,8 +47,22 @@ function html(res, title, body) {
 <main><h1>${escape(title)}</h1>${body}</main></html>`);
 }
 
+let cachedCatalog;
+let catalogFreshUntil = 0;
+let catalogRequest;
+
+async function getCatalog() {
+  if (Date.now() < catalogFreshUntil) return cachedCatalog;
+  catalogRequest ??= shop.getCatalog().then(catalog => {
+    cachedCatalog = catalog;
+    catalogFreshUntil = Date.now() + 60_000;
+    return catalog;
+  }).finally(() => { catalogRequest = undefined; });
+  return catalogRequest;
+}
+
 async function cart(res, values = new URLSearchParams(), quote) {
-  const catalog = await shop.getCatalog();
+  const catalog = await getCatalog();
   const fields = catalog.products.map(product => `<label>${escape(product.name)} · ${money(product.priceCents)}
     <input aria-label="Quantity for ${escape(product.name)}" type="number" min="0" max="100" name="item:${escape(product.id)}" value="${escape(values.get('item:' + product.id) || '0')}">
     <small>${escape(product.description)}</small></label>`).join('');
@@ -75,11 +93,56 @@ function redirect(res, to) {
   res.end();
 }
 
+const terminalStatuses = ['fulfilled', 'fulfillment_failed', 'cancelled', 'expired', 'refunded', 'charged_back'];
+
+function receiptPolling(path) {
+  return `<script>
+    const startDelay = 5000;
+    let backoff = startDelay;
+    async function poll() {
+      let delay = startDelay;
+      if (!document.hidden) {
+        try {
+          const response = await fetch(${JSON.stringify(path + '/status')});
+          if (response.status === 429) {
+            const retryAfter = response.headers.get('retry-after');
+            const wait = /^\\d+$/.test(retryAfter ?? '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+            backoff = Math.min(backoff * 2, 60000);
+            delay = Number.isFinite(wait) ? Math.max(startDelay, wait) : backoff;
+          } else if (response.ok) {
+            backoff = startDelay;
+            const order = await response.json();
+            document.getElementById('order-status').textContent = order.status;
+            document.getElementById('order-payment').hidden = order.status !== 'pending_payment';
+            document.getElementById('order-delivered').hidden = !order.inInventory;
+            if (order.inInventory || ${JSON.stringify(terminalStatuses)}.includes(order.status)) return;
+          } else if (response.status === 404) {
+            return;
+          }
+        } catch {
+          delay = 10000;
+        }
+      }
+      setTimeout(poll, delay);
+    }
+    setTimeout(poll, startDelay);
+  </script>`;
+}
+
 async function serve(req, res) {
   const url = new URL(req.url, origin);
-  const session = buyer(req, res);
-  if (req.method === 'GET' && url.pathname === '/') return cart(res);
+  const session = buyer(req);
+  if (req.method === 'GET' && url.pathname === '/') {
+    if (session) return cart(res);
+    return html(res, 'Shop', '<form method="post" action="/cart"><button>Start a cart</button></form>');
+  }
+  if (req.method === 'POST' && url.pathname === '/cart') {
+    await form(req);
+    if (!session) startCart(res);
+    return redirect(res, '/');
+  }
   if (req.method === 'POST' && ['/quote', '/checkout'].includes(url.pathname)) {
+    if (!session) fail(403, 'Start a cart on this shop');
     const values = await form(req);
     const items = Array.from(values)
       .filter(([name, value]) => name.startsWith('item:') && Number(value) > 0)
@@ -94,34 +157,53 @@ async function serve(req, res) {
     session.orders.set(order.orderId, order.paymentPageToken);
     return redirect(res, '/orders/' + order.orderId);
   }
-  const receipt = /^\/orders\/([a-f0-9-]{36})$/.exec(url.pathname);
-  if (!receipt || !session.orders.has(receipt[1])) fail(404, 'Receipt not found for this buyer');
-  const id = receipt[1];
+  const receipt = /^(\/orders\/([a-f0-9-]{36}))(\/status)?$/.exec(url.pathname);
+  if (!receipt || !session?.orders.has(receipt[2])) fail(404, 'Receipt not found for this buyer');
+  const [, path, id, poll] = receipt;
+  if (poll) {
+    if (req.method !== 'GET') fail(405, 'Method not allowed');
+    const { status, inInventory } = await shop.getOrderStatus(id);
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({ status, inInventory }));
+  }
   const token = session.orders.get(id);
+  const useChooser = merchantPayments && Boolean(token);
   if (req.method === 'POST') {
     const values = await form(req);
-    if (values.has('retry')) {
+    if (!useChooser && values.has('retry')) {
       await shop.retryPayment(id);
-      return redirect(res, url.pathname);
+      return redirect(res, path);
     }
-    if (!token) fail(400, 'No gateway selection for this order');
-    const payment = await shop.chooseGateway(token, values.get('gateway'), { returnPath: url.pathname });
+    if (!useChooser) fail(400, 'No gateway selection for this order');
+    const gateway = values.get('gateway');
+    if (!gateway) fail(400, 'Select a gateway');
+    const payment = await shop.chooseGateway(token, gateway, merchantReturns ? { returnPath: path } : {});
     return redirect(res, payment.redirectUrl);
   }
   if (req.method !== 'GET') fail(405, 'Method not allowed');
-  if (token && url.searchParams.has('PayerID') && url.searchParams.has('token')) {
+  if (useChooser && merchantReturns && url.searchParams.has('PayerID') && url.searchParams.has('token')) {
     await shop.capturePayPal(token, url.searchParams.get('token'));
-    return redirect(res, url.pathname);
+    return redirect(res, path);
   }
   const status = await shop.getOrderStatus(id);
-  const page = token ? await shop.getPaymentPage(token) : null;
-  const gateways = page?.gateways.map(g => `<button name="gateway" value="${escape(g.id)}">${escape(g.name)}</button>`).join(' ') || '';
   const paying = status.status === 'pending_payment';
-  const link = paying && status.paymentUrl ? `<p><a href="${escape(status.paymentUrl)}">Open hosted payment page</a></p>` : '';
-  html(res, 'Order ' + id.slice(0, 8), `<p>${money(status.totalCents)} · ${escape(status.status)}</p>
-    ${status.inInventory ? '<p>Your purchase is in your game inventory.</p>' : ''}
-    <form method="post" action="${url.pathname}">${gateways}${paying && !status.paymentUrl ? '<button name="retry">Retry payment</button>' : ''}</form>
-    ${link}<p><a href="${url.pathname}">Refresh receipt</a> · <a href="/">Shop</a></p>`);
+  let payment = '';
+  if (paying) {
+    if (useChooser) {
+      const gateways = await shop.getAvailableGateways(token);
+      const buttons = gateways.map(g => `<button name="gateway" value="${escape(g.id)}">${escape(g.name)}</button>`).join(' ');
+      if (buttons) payment = `<form method="post" action="${path}">${buttons}</form>`;
+    } else if (status.paymentUrl) {
+      payment = `<p><a href="${escape(status.paymentUrl)}">Open payment page</a></p>`;
+    } else {
+      payment = `<form method="post" action="${path}"><button name="retry">Retry payment</button></form>`;
+    }
+  }
+  const watching = !status.inInventory && !terminalStatuses.includes(status.status);
+  html(res, 'Order ' + id.slice(0, 8), `<p>${money(status.totalCents)} · <span id="order-status" aria-live="polite">${escape(status.status)}</span></p>
+    <p id="order-delivered"${status.inInventory ? '' : ' hidden'}>Your purchase is in your game inventory.</p>
+    <div id="order-payment">${payment}</div><p><a href="${path}">Refresh receipt</a> · <a href="/">Shop</a></p>
+    ${watching ? receiptPolling(path) : ''}`);
 }
 
 createServer(async (req, res) => {
@@ -129,7 +211,7 @@ createServer(async (req, res) => {
   res.setHeader('referrer-policy', 'same-origin');
   try { await serve(req, res); }
   catch (error) {
-    res.statusCode = error.status || 502;
+    res.statusCode = error.status >= 400 ? error.status : error.name === 'TimeoutError' ? 504 : 502;
     if (error instanceof StorefrontApiError && error.retryAfter) res.setHeader('retry-after', error.retryAfter);
     html(res, 'Request failed', '<p>' + escape(error.status ? error.message : 'Could not reach the store') + '</p><p>Go back to retry the same cart.</p>');
   }

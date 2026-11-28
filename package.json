@@ -1,8 +1,11 @@
 {
   "name": "hasty-sdk",
   "version": "0.1.1",
+  "private": true,
   "description": "Server-side TypeScript SDK for Hasty storefront integrations",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist",
     "docs",
@@ -11,19 +14,21 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "prepack": "npm run build",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && node --test test/client.test.mjs",
+    "test:e2e": "npm run build && node --test test/e2e.test.mjs",
     "example": "npm run build && node examples/storefront.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=20.3"
   }
 }
