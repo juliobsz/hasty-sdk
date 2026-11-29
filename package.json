@@ -6,10 +6,10 @@
   "homepage": "https://docs.hasty.com.br/en/storefront-sdk",
   "repository": {
     "type": "git",
-    "url": "https://github.com/juliobsz/hasty-storefront-sdk.git"
+    "url": "https://github.com/juliobsz/hasty-sdk.git"
   },
   "bugs": {
-    "url": "https://github.com/juliobsz/hasty-storefront-sdk/issues"
+    "url": "https://github.com/juliobsz/hasty-sdk/issues"
   },
   "keywords": [
     "hasty",

@@ -1,152 +1,225 @@
-# Hasty Storefront SDK
+<div align="center">
 
-Server-side JavaScript/TypeScript client for building custom web storefronts on top of Hasty. Your web server owns the storefront pages, cart and buyer sessions; Hasty owns catalog pricing, payments and in-game Minecraft delivery.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://hasty.com.br/brand/symbol-fluxo.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://hasty.com.br/brand/symbol-nucleo.svg">
+  <img src="https://hasty.com.br/brand/symbol-nucleo.svg" alt="Hasty" width="60">
+</picture>
 
-- **Runtime:** Node **20.3+** (ES modules only)
-- **Scope:** server-side only — never bundle or expose your API key in browser code
-- **Tenancy:** each API key (`hsf_…`) identifies one eligible Minecraft server
+# hasty-sdk
 
-## Install
+**SDK oficial da Hasty para vender os produtos do seu servidor Minecraft no seu próprio site.**
 
-During private access, install the `.tgz` archive provided by Hasty in your storefront project:
+<p>
+  <a href="https://www.npmjs.com/package/hasty-sdk"><img src="https://img.shields.io/npm/v/hasty-sdk?style=flat-square&color=0a0a10&labelColor=0a0a10" alt="npm"></a>
+  <a href="#requisitos"><img src="https://img.shields.io/badge/node-%E2%89%A5%2020.3-0a0a10?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 20.3+"></a>
+  <a href="https://github.com/juliobsz/hasty-sdk/blob/main/src/contracts.ts"><img src="https://img.shields.io/badge/TypeScript-tipado-0a0a10?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
+  <a href="https://github.com/juliobsz/hasty-sdk/blob/main/package.json"><img src="https://img.shields.io/badge/depend%C3%AAncias-0-0a0a10?style=flat-square" alt="Zero dependências"></a>
+  <a href="https://github.com/juliobsz/hasty-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-0a0a10?style=flat-square" alt="Licença MIT"></a>
+</p>
 
-```sh
-npm install ./hasty-sdk-0.1.1.tgz
+<p>
+  <a href="#instalação"><img src="https://img.shields.io/badge/npm_install-hasty--sdk-ecc30d?style=for-the-badge&labelColor=0a0a10&logo=npm&logoColor=white" alt="npm install hasty-sdk"></a>
+</p>
+
+[Instalação](#instalação) · [Uso rápido](#uso-rápido) · [Métodos](#métodos) · [Erros](#erros) · [Segurança](#segurança) · [Documentação](#documentação)
+
+</div>
+
+Seu site cuida das páginas, do carrinho e da sessão do comprador. A Hasty cuida dos preços, cupons, pagamentos e da entrega automática no inventário do jogador.
+
+## Requisitos
+
+- **Node.js 20.3+** (ESM)
+- Chave criada em **Configurações → Chaves de API** no painel da Hasty
+- Mercado Pago conectado no servidor
+
+## Instalação
+
+```bash
+npm install hasty-sdk
+# ou: pnpm add hasty-sdk | bun add hasty-sdk
 ```
 
-If you have access to this repository, you can build the tarball locally from its root:
+## Uso rápido
 
-```sh
-npm ci
-npm pack
-```
+### 1. Crie o cliente no servidor
 
-## Quickstart
-
-Create one client instance on your server and read your catalog:
-
-```js
+```ts
 import { createStorefrontClient } from 'hasty-sdk';
 
-const apiKey = process.env.HASTY_STOREFRONT_API_KEY;
-if (!apiKey) {
-  throw new Error('Set HASTY_STOREFRONT_API_KEY');
-}
-
-const shop = createStorefrontClient({ apiKey });
-const catalog = await shop.getCatalog();
-
-console.log(catalog.server.name, catalog.products.length, 'products');
+export const shop = createStorefrontClient({
+  apiKey: process.env.HASTY_STOREFRONT_API_KEY!,
+});
 ```
 
-### Create an idempotent checkout
+### 2. Leia o catálogo
 
-Bind each `Idempotency-Key` to a checkout attempt and its exact payload so resubmitting the same form replays the original order instead of duplicating it, while editing the cart automatically produces a new key:
+Preços vêm em centavos de BRL (`4990` = R$ 49,90).
 
-```js
-import { createHash } from 'node:crypto';
+```ts
+const catalog = await shop.getCatalog();
 
-const firstProduct = catalog.products[0];
-if (!firstProduct) {
-  throw new Error('Catalog has no active products');
+for (const product of catalog.products) {
+  console.log(product.name, product.priceCents);
 }
+```
+
+### 3. Crie um pedido
+
+Envie uma chave de idempotência para evitar cobranças duplicadas em reenvios:
+
+```ts
+import { createHash } from 'node:crypto';
 
 const input = {
   playerName: 'Alex',
-  items: [{ productId: firstProduct.id, quantity: 1 }],
-  paymentMethod: 'provider_checkout',
+  items: [{ productId: catalog.products[0]!.id, quantity: 1 }],
+  paymentMethod: 'provider_checkout' as const,
 };
 
-// `session.id` is your buyer session ID; `attemptId` is a UUID generated
-// when the cart form was rendered.
 const idempotencyKey = createHash('sha256')
-  .update(JSON.stringify([session.id, attemptId, input]))
+  .update(JSON.stringify([sessionId, attemptId, input]))
   .digest('hex');
 
 const order = await shop.checkout(input, idempotencyKey);
 
-// Save order.orderId and order.paymentPageToken to the buyer's session,
-// then redirect (HTTP 303) to:
-const destination =
+const destino =
   order.status === 'pending_payment' && order.paymentUrl
     ? order.paymentUrl
-    : `/orders/${order.orderId}`;
+    : `/pedidos/${order.orderId}`;
 ```
 
-See [docs/integration.md](docs/integration.md) for complete server route handlers (hosted checkout, custom gateway chooser, PayPal capture, receipt polling and error handling).
+Pedidos de total zero já voltam pagos e sem `paymentUrl`, indo direto para o recibo.
 
-## Client configuration
+### 4. Consulte o pedido
 
-```js
+```ts
+const status = await shop.getOrderStatus(order.orderId);
+
+if (status.inInventory) {
+  console.log('Compra entregue no inventário do jogador.');
+}
+```
+
+## Métodos
+
+Todos os métodos aceitam um `AbortSignal` opcional como último argumento.
+
+| Método | O que faz |
+|---|---|
+| `getCatalog(signal?)` | Retorna dados do servidor, categorias e produtos ativos. |
+| `quoteCoupon(input, signal?)` | Simula um cupom para os itens informados. |
+| `checkout(input, idempotencyKey, signal?)` | Cria ou reaproveita um pedido e devolve o link de pagamento. |
+| `getOrderStatus(orderId, signal?)` | Consulta estado, total, link de pagamento e entrega (`inInventory`). |
+| `retryPayment(orderId, signal?)` | Gera um novo link Pix para um pedido pendente. |
+| `getPaymentPage(token, signal?)` | Lê os dados da página de pagamento e os gateways disponíveis. |
+| `getAvailableGateways(token, signal?)` | Lista os gateways disponíveis para o pedido. |
+| `chooseGateway(token, gateway, options?, signal?)` | Inicia o pagamento no gateway escolhido e devolve `{ redirectUrl }`. |
+| `capturePayPal(token, paypalOrderId, signal?)` | Captura a aprovação do PayPal no retorno ao seu site. |
+
+## Configuração
+
+```ts
 const shop = createStorefrontClient({
-  apiKey: process.env.HASTY_STOREFRONT_API_KEY,
-  apiBase: 'https://api.hasty.com.br/v1', // default
-  timeoutMs: 30_000,                      // default (1..2147483647)
-  fetch: globalThis.fetch,                // optional custom transport
+  apiKey: process.env.HASTY_STOREFRONT_API_KEY!,
+  apiBase: 'https://api.hasty.com.br/v1',
+  timeoutMs: 30_000,
+  fetch: globalThis.fetch,
 });
 ```
 
-| Option | Required | Default | Notes |
-|---|---|---|---|
-| `apiKey` | Yes | — | Non-empty string without whitespace. Throws `TypeError` if invalid. |
-| `apiBase` | No | `https://api.hasty.com.br/v1` | Must be `https://` or loopback `http://` (`localhost`, `127.0.0.1`, `[::1]`). `/sdk/storefront/` is appended automatically. |
-| `timeoutMs` | No | `30000` | Whole milliseconds (`1`–`2147483647`). Bounds the request and body read; rejects with `TimeoutError` before headers or on `2xx` body timeout (non-2xx headers still surface `StorefrontApiError`). |
-| `fetch` | No | `globalThis.fetch` | Custom `fetch` implementation for testing or instrumentation. |
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `apiKey` | *(obrigatória)* | Chave `hsf_...` do servidor. |
+| `apiBase` | `https://api.hasty.com.br/v1` | URL base da API (HTTPS ou `localhost`). |
+| `timeoutMs` | `30000` | Timeout da requisição em ms. |
+| `fetch` | `globalThis.fetch` | Implementação customizada de `fetch`. |
 
-Every method accepts an optional final `AbortSignal`. The client omits cookies, disables caching, rejects HTTP redirects and performs **no automatic retries** — replay timed-out checkouts with the same payload and `Idempotency-Key`.
+## Erros
 
-## Run the reference storefront
+Erros da API lançam `StorefrontApiError`:
 
-The repository includes a complete runnable storefront in [examples/storefront.mjs](examples/storefront.mjs). From the repository root:
+```ts
+import { StorefrontApiError } from 'hasty-sdk';
 
-```sh
-export HASTY_STOREFRONT_API_KEY="hsf_your_key_here"
-npm ci
-npm run example
+try {
+  await shop.quoteCoupon({ code: 'VIP10', items });
+} catch (error) {
+  if (error instanceof StorefrontApiError) {
+    console.error(error.status, error.code, error.message);
+  }
+  throw error;
+}
 ```
 
-Visit `http://localhost:8080` to browse products, quote coupons, place orders and watch receipt status updates.
+| Erro | Quando acontece |
+|---|---|
+| `StorefrontApiError` | Resposta de erro da API (`status`, `code`, `message`, `retryAfter`). |
+| `TimeoutError` | A requisição excedeu `timeoutMs`. |
+| `TypeError` | Argumento inválido antes do envio. |
 
-### Example environment variables
+O SDK não faz retry automático. Em timeout de checkout, repita com a mesma `idempotencyKey`.
 
-| Variable | Default | Purpose |
+## Segurança
+
+- Use o SDK apenas no servidor. Nunca exponha a chave `hsf_...` no navegador ou em repositórios públicos.
+- O cliente não envia cookies nem usa cache, recusa redirecionamentos e exige HTTPS fora de `localhost`.
+
+## Documentação
+
+- [Crie sua própria loja](https://docs.hasty.com.br/sdk-da-loja) · guia passo a passo
+- [Referência da API da loja](https://docs.hasty.com.br/sdk-referencia) · rotas, campos e estados do pedido
+- [Pagamentos e entrega](https://docs.hasty.com.br/sdk-pagamentos) · página hospedada, gateways no seu site, PayPal e Pix
+- [Chaves, limites e erros](https://docs.hasty.com.br/sdk-operacao) · rotação de chaves, rate limits e códigos de erro
+- [Documentation in English](https://docs.hasty.com.br/en/storefront-sdk) · [Discord da Hasty](https://discord.gg/8cUh5X4Vkn)
+
+<details>
+<summary>Loja de exemplo (repositório)</summary>
+
+O repositório inclui um servidor Node mínimo de referência em [examples/storefront.mjs](https://github.com/juliobsz/hasty-sdk/blob/main/examples/storefront.mjs).
+
+```bash
+git clone https://github.com/juliobsz/hasty-sdk.git
+cd hasty-sdk
+npm ci
+HASTY_STOREFRONT_API_KEY="hsf_sua_chave" npm run example
+```
+
+Abra `http://localhost:8080`. Variáveis opcionais:
+
+| Variável | Padrão | Uso |
 |---|---|---|
-| `HASTY_STOREFRONT_API_KEY` | *(required)* | Storefront API key created in **Settings → API Keys**. |
-| `HASTY_API_BASE` | `https://api.hasty.com.br/v1` | Override for local API development (e.g. `http://localhost:3001/v1`). |
-| `PORT` | `8080` | Local HTTP port (`127.0.0.1` loopback binding). |
-| `SHOP_ORIGIN` | `http://localhost:<PORT>` | Public shop origin used for CSRF checks and return URLs. |
-| `HASTY_PAYMENT_MODE` | hosted | Set to `merchant` to render a custom gateway chooser on `/orders/:id`. |
-| `HASTY_RETURN_ORIGIN` | *(unset)* | For local HTTP testing with a custom return, set equal to `SHOP_ORIGIN` and register the same origin on the key in a development backend. |
+| `HASTY_STOREFRONT_API_KEY` | *(obrigatória)* | Chave de API do servidor. |
+| `HASTY_API_BASE` | `https://api.hasty.com.br/v1` | Base local (ex.: `http://localhost:3001/v1`). |
+| `PORT` | `8080` | Porta local. |
+| `SHOP_ORIGIN` | `http://localhost:<PORT>` | Origem para CSRF e retorno. |
+| `HASTY_PAYMENT_MODE` | hospedada | Defina `merchant` para escolher gateway no site. |
+| `HASTY_RETURN_ORIGIN` | *(vazia)* | Origem de retorno em HTTP local. |
 
-> **Reference-only boundaries:** the example binds to `127.0.0.1`, keeps buyer sessions in memory for 24 hours (cleared on restart), caches the catalog for 60 seconds and polls `/orders/:id/status` every 5 seconds with `429` backoff. Put a production storefront behind HTTPS with durable session storage.
+</details>
 
-## Documentation
+<details>
+<summary>Desenvolvimento e testes</summary>
 
-- [Integration guide](docs/integration.md) — full HTTP & SDK reference, payment flows, error codes and launch checklist.
-- Hosted docs: [English](https://docs.hasty.com.br/en/storefront-sdk) · [Português](https://docs.hasty.com.br/sdk-da-loja)
-- Runnable companion: [examples/storefront.mjs](examples/storefront.mjs)
-
-## Development & testing
-
-From a clone of this repository:
-
-```sh
+```bash
 npm ci
 npm run build
 npm test
 ```
 
-### Live end-to-end test (creates real orders)
+Teste E2E contra uma loja real (cria um pedido real):
 
-`npm run test:e2e` talks to a live or local Hasty store and **creates a real order** when the catalog has at least one active product:
-
-```sh
+```bash
 HASTY_E2E_API_BASE="http://localhost:3001/v1" \
-HASTY_E2E_API_KEY="hsf_your_test_key" \
+HASTY_E2E_API_KEY="hsf_sua_chave_de_teste" \
 npm run test:e2e
 ```
 
-Optional E2E variables:
-- `HASTY_E2E_PLAYER` — Minecraft player name (defaults to `Steve`).
-- `HASTY_E2E_COUPON` — coupon code to exercise quoting and checkout.
-- `HASTY_E2E_CHOOSE=1` — also opens a payment attempt on the first eligible gateway.
+Variáveis opcionais: `HASTY_E2E_PLAYER` (padrão `Steve`), `HASTY_E2E_COUPON` e `HASTY_E2E_CHOOSE=1`.
+
+</details>
+
+## Licença
+
+[MIT](https://github.com/juliobsz/hasty-sdk/blob/main/LICENSE) © Astra Labs Ltda
