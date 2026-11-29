@@ -97,7 +97,7 @@ A `200 OK` response returns server details, categories and active products with 
 
 ### 3. Install `hasty-sdk` and create a checkout
 
-`hasty-sdk` uses ES modules and requires **Node 20.3+**. Install the archive supplied by Hasty (`npm install ./hasty-sdk-0.1.1.tgz`), or build it from the SDK repo root with `npm ci && npm pack`.
+`hasty-sdk` uses ES modules and requires **Node 20.3+**. Install it from npm with `npm install hasty-sdk`.
 
 Example Express-style `POST /checkout` handler (`attemptId` is a hidden UUID generated when rendering the cart form):
 
