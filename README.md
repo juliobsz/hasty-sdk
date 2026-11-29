@@ -122,7 +122,7 @@ Visit `http://localhost:8080` to browse products, quote coupons, place orders an
 
 ## Documentation
 
-- [Integration guide (bundled)](docs/integration.md) — full HTTP & SDK reference, payment flows, error codes and launch checklist.
+- [Integration guide](docs/integration.md) — full HTTP & SDK reference, payment flows, error codes and launch checklist.
 - Hosted docs: [English](https://docs.hasty.com.br/en/storefront-sdk) · [Português](https://docs.hasty.com.br/sdk-da-loja)
 - Runnable companion: [examples/storefront.mjs](examples/storefront.mjs)
 

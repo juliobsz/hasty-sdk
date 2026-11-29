@@ -1,15 +1,30 @@
 {
   "name": "hasty-sdk",
   "version": "0.1.1",
-  "private": true,
   "description": "Server-side TypeScript SDK for Hasty storefront integrations",
+  "license": "MIT",
+  "homepage": "https://docs.hasty.com.br/en/storefront-sdk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/juliobsz/hasty-storefront-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/juliobsz/hasty-storefront-sdk/issues"
+  },
+  "keywords": [
+    "hasty",
+    "minecraft",
+    "storefront",
+    "sdk"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist",
-    "docs",
-    "examples"
+    "dist"
   ],
   "exports": {
     ".": {
