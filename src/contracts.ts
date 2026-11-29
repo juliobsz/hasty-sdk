@@ -109,6 +109,7 @@ export interface StorefrontCheckoutItemView {
 }
 
 export interface StorefrontOrderView {
+  paymentPageToken: string | null;
   orderId: string;
   status: string;
   totalCents: number;
@@ -125,4 +126,38 @@ export interface StorefrontOrderStatusView {
   paymentUrl: string | null;
   /** The purchase is in the player's inventory in the game: delivered, as far as the player is concerned. */
   inInventory: boolean;
+}
+
+export interface StorefrontCouponInput {
+  code: string;
+  items: StorefrontCheckoutInput['items'];
+}
+
+export interface StorefrontCouponQuote {
+  code: string;
+  discountType: 'percent' | 'fixed';
+  discountPercent: number | null;
+  discountCents: number | null;
+  subtotalCents: number;
+  discountAppliedCents: number;
+  totalCents: number;
+}
+
+export interface StorefrontPaymentPage {
+  server: { name: string; joinAddress: string | null };
+  order: {
+    reference: string;
+    playerName: string;
+    giftRecipientName: string | null;
+    status: string;
+    inInventory: boolean;
+    totalCents: number;
+    discountCents: number;
+    couponCode: string | null;
+    currency: 'BRL';
+    items: { name: string; quantity: number; lineTotalCents: number }[];
+  };
+  payable: boolean;
+  inReview: boolean;
+  gateways: { id: string; name: string }[];
 }

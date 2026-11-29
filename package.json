@@ -1,21 +1,49 @@
 {
-  "name": "@hasty/storefront-sdk",
-  "version": "0.1.0",
-  "description": "TypeScript client for the Hasty public storefront API",
+  "name": "hasty-sdk",
+  "version": "0.1.1",
+  "description": "Server-side TypeScript SDK for Hasty storefront integrations",
+  "license": "MIT",
+  "homepage": "https://docs.hasty.com.br/en/storefront-sdk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/juliobsz/hasty-storefront-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/juliobsz/hasty-storefront-sdk/issues"
+  },
+  "keywords": [
+    "hasty",
+    "minecraft",
+    "storefront",
+    "sdk"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
-  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "prepack": "npm run build",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/client.test.mjs",
+    "test:e2e": "npm run build && node --test test/e2e.test.mjs",
+    "example": "npm run build && node examples/storefront.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=20.3"
   }
 }
