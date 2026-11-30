@@ -223,13 +223,17 @@ All amounts are **integer BRL cents**. Timestamps are ISO 8601 UTC strings.
   "discountType": "percent",
   "discountPercent": 20,
   "discountCents": null,
+  "productScope": "all",
   "subtotalCents": 5980,
+  "eligibleSubtotalCents": 5980,
   "discountAppliedCents": 1196,
   "totalCents": 4784
 }
 ```
 
 Malformed payloads (including `code` outside 1–64 chars after trimming or extra top-level keys) return `400 invalid_coupon_request`. Schema-valid codes rejected on lookup (including codes outside `^[A-Z0-9_-]{2,32}$`) return `422 coupon_unavailable`. Quoting does not identify the buyer, so per-player limits are enforced at `POST /checkout`.
+
+`productScope` says which products the coupon discounts: `all`, `only` (just the products it names) or `except` (every product but them). `eligibleSubtotalCents` is the part of `subtotalCents` it covers: the discount, the fixed-amount cap and the minimum order count only on those lines, and `totalCents` is still `subtotalCents - discountAppliedCents`.
 
 ### Checkout & idempotency — `POST /checkout`
 
@@ -591,7 +595,8 @@ Raw HTTP responses include `{ code: "coupon_unavailable", reason, couponCode, me
 | `expired` | Coupon has expired. |
 | `exhausted` | Total usage cap reached. |
 | `player_limit` | Player reached their personal usage cap (enforced at checkout). |
-| `below_minimum` | Cart subtotal is below the coupon's minimum order value. |
+| `below_minimum` | The cart lines the coupon covers are below its minimum order value. |
+| `no_eligible_items` | None of the cart's products is covered by the coupon (`only`/`except` coupons). |
 
 ### Recovering an interrupted checkout
 

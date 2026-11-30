@@ -138,7 +138,11 @@ export interface StorefrontCouponQuote {
   discountType: 'percent' | 'fixed';
   discountPercent: number | null;
   discountCents: number | null;
+  /** Which products the coupon discounts: every one, only the ones it names, or all but them. */
+  productScope: 'all' | 'only' | 'except';
   subtotalCents: number;
+  /** The part of `subtotalCents` the coupon covers; the discount and its minimum count only on it. */
+  eligibleSubtotalCents: number;
   discountAppliedCents: number;
   totalCents: number;
 }
