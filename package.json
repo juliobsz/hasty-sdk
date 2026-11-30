@@ -1,6 +1,6 @@
 {
   "name": "hasty-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Server-side TypeScript SDK for Hasty storefront integrations",
   "license": "MIT",
   "homepage": "https://docs.hasty.com.br/en/storefront-sdk",
